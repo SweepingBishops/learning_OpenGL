@@ -1,9 +1,10 @@
-extern crate glfw;
-extern crate gl;
+// extern crate glfw;
+// extern crate gl;
 
 use glfw::{Action, Context, Key};
 use std::ffi::CString;
 use std::{ptr, mem};
+use cgmath::{Matrix4, Rad, Matrix, vec3};
 
 fn main() {
     // ---------------- GLFW INIT ----------------
@@ -15,11 +16,12 @@ fn main() {
     ));
 
     let (mut window, events) = glfw
-        .create_window(800, 600, "Triangle", glfw::WindowMode::Windowed)
+        .create_window(800, 800, "MyOpenGL", glfw::WindowMode::Windowed)
         .expect("Failed to create GLFW window");
 
     window.make_current();
     window.set_key_polling(true);
+    window.set_framebuffer_size_polling(true);
 
     // ---------------- LOAD OPENGL ----------------
     gl::load_with(|symbol| {
@@ -29,17 +31,26 @@ fn main() {
             .unwrap_or(ptr::null())
     });
 
-    unsafe {
-        gl::Viewport(0, 0, 800, 600);
-    }
+    // unsafe {
+    //     gl::Viewport(0, 0, 800, 600);
+    // }
     glfw.set_swap_interval(glfw::SwapInterval::Sync(1));
 
     // ---------------- VERTEX DATA ----------------
-    let vertices: [f32; 9] = [
-         0.0,  0.5, 0.0,
-        -0.5, -0.5, 0.0,
-         0.5, -0.5, 0.0,
-    ];
+    let vertices: [f32; 3*6] = [
+    // positions        // colors
+
+    // triangle 1
+     1.0,  0.0, 0.0,    1.0, 0.0, 0.0, // top-left
+    -0.5,  0.8660254, 0.0,    0.0, 1.0, 0.0, // top-right
+    -0.5, -0.8660254, 0.0,    0.0, 0.0, 1.0, // bottom-left
+
+    // triangle 2
+    // -0.5, -0.5, 0.0,    0.0, 0.0, 1.0, // bottom-left
+    //  0.5,  0.5, 0.0,    0.0, 1.0, 0.0, // top-right
+    //  0.5, -0.5, 0.0,    1.0, 1.0, 0.0, // bottom-right
+     ];
+
 
     let (mut vao, mut vbo) = (0, 0);
 
@@ -57,31 +68,52 @@ fn main() {
             gl::STATIC_DRAW,
         );
 
+        // position attribute
         gl::VertexAttribPointer(
             0,
             3,
             gl::FLOAT,
             gl::FALSE,
-            (3 * mem::size_of::<f32>()) as i32,
+            (6 * mem::size_of::<f32>()) as i32,
             ptr::null(),
         );
         gl::EnableVertexAttribArray(0);
+
+        // colour attribute
+        gl::VertexAttribPointer(
+            1,
+            3,
+            gl::FLOAT,
+            gl::FALSE,
+            (6 * mem::size_of::<f32>()) as i32,
+            (3 * mem::size_of::<f32>()) as *const std::ffi::c_void,
+        );
+        gl::EnableVertexAttribArray(1);
     }
 
     // ---------------- SHADERS ----------------
     let vertex_shader_source = CString::new("
         #version 330 core
         layout (location = 0) in vec3 aPos;
+        layout (location = 1) in vec3 aColor;
+
+        out vec3 ourColor;
+
+        uniform mat4 transform;
+
         void main() {
-            gl_Position = vec4(aPos, 1.0);
+            gl_Position = transform * vec4(aPos, 1.0);
+            ourColor = aColor;
         }
     ").unwrap();
 
     let fragment_shader_source = CString::new("
         #version 330 core
+        in vec3 ourColor;
         out vec4 FragColor;
+
         void main() {
-            FragColor = vec4(1.0, 0.5, 0.2, 1.0);
+            FragColor = vec4(ourColor, 1.0);
         }
     ").unwrap();
 
@@ -100,9 +132,19 @@ fn main() {
         gl::AttachShader(shader_program, fragment_shader);
         gl::LinkProgram(shader_program);
 
+
         gl::DeleteShader(vertex_shader);
         gl::DeleteShader(fragment_shader);
     }
+
+    let transform_loc;
+    unsafe {
+        transform_loc = gl::GetUniformLocation(
+            shader_program,
+            CString::new("transform").unwrap().as_ptr()
+        );
+    }
+
 
     // ---------------- RENDER LOOP ----------------
     while !window.should_close() {
@@ -112,7 +154,16 @@ fn main() {
 
             gl::UseProgram(shader_program);
             gl::BindVertexArray(vao);
-            gl::DrawArrays(gl::TRIANGLES, 0, 3);
+            let time = glfw.get_time() as f32;
+            let rotation = Matrix4::from_angle_z(Rad(time));
+            let translate = Matrix4::from_translation(vec3(0.0, 0.0, 0.0));
+            gl::UniformMatrix4fv(
+                transform_loc,
+                1,
+                gl::FALSE,
+                (rotation*translate).as_ptr(),
+            );
+            gl::DrawArrays(gl::TRIANGLES, 0, (vertices.len()/6) as i32);
         }
 
         window.swap_buffers();
@@ -122,6 +173,12 @@ fn main() {
             match event {
                 glfw::WindowEvent::Key(Key::Escape, _, Action::Press, _) =>
                     window.set_should_close(true),
+
+                glfw::WindowEvent::FramebufferSize(width, height) => {
+                    unsafe {
+                        gl::Viewport(0,0, width, height);
+                    }
+                },
                 _ => {}
             }
         }
