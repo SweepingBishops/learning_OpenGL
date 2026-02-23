@@ -1,7 +1,7 @@
 // extern crate glfw;
 // extern crate gl;
 
-use cgmath::{Deg, Matrix, Matrix4, Rad, perspective, vec3};
+use cgmath::{Deg, Matrix, Matrix4, Rad, perspective, vec3, InnerSpace, Point3, EuclideanSpace};
 use glfw::{Action, Context, Key};
 use std::ffi::CString;
 use std::{mem, ptr};
@@ -22,6 +22,8 @@ fn main() {
     window.make_current();
     window.set_size(1000, 1000); // Since tiling WMs don't give this initially
     window.set_key_polling(true);
+    window.set_cursor_pos_polling(true);
+    window.set_mouse_button_polling(true);
     window.set_framebuffer_size_polling(true);
 
     // ---------------- LOAD OPENGL ----------------
@@ -207,6 +209,17 @@ fn main() {
         wireframe_loc =
             gl::GetUniformLocation(shader_program, CString::new("wireframe").unwrap().as_ptr());
     }
+    
+    let mut camera_pos = vec3(0.0, 0.0, 3.0);
+    let mut camera_front = vec3(0.0, 0.0, -1.0);
+    let camera_up = vec3(0.0, 1.0, 0.0);
+    let mut yaw = -90.0 as f32;
+    let mut pitch = 0.0 as f32;
+    let mut last_x = 0.0 as f32;
+    let mut last_y = 0.0 as f32;
+    let camera_speed = 0.1 as f32;
+    let mut first_mouse = true;
+    let mut looking = false;
 
     // ---------------- RENDER LOOP ----------------
     while !window.should_close() {
@@ -218,14 +231,34 @@ fn main() {
             gl::BindVertexArray(vao);
             let time = glfw.get_time() as f32;
             let rot_x = Matrix4::from_angle_x(Rad(1.5 * time));
-            let rot_y = Matrix4::from_angle_y(Rad(0.0 * time));
+            let rot_y = Matrix4::from_angle_y(Rad(0.4 * time));
             let rot_z = Matrix4::from_angle_z(Rad(2.0 * time));
-            let view = Matrix4::from_translation(vec3(0.0, 0.0, -5.0));
 
             let (width, height) = window.get_framebuffer_size();
             let aspect = width as f32 / height as f32;
 
             let projection = perspective(Deg(45.0), aspect, 0.1, 100.0);
+
+
+            // Camera movement
+            if window.get_key(Key::W) == Action::Press {
+                camera_pos += camera_speed*camera_front;
+            }
+            if window.get_key(Key::S) == Action::Press {
+                camera_pos -= camera_speed*camera_front;
+            }
+            if window.get_key(Key::D) == Action::Press {
+                camera_pos += camera_speed* camera_front.cross(camera_up).normalize();
+            }
+            if window.get_key(Key::A) == Action::Press {
+                camera_pos -= camera_speed* camera_front.cross(camera_up).normalize();
+            }
+
+            let view = Matrix4::look_at_rh(
+                Point3::from_vec(camera_pos),
+                Point3::from_vec(camera_pos + camera_front),
+                camera_up,
+            );
 
             gl::UniformMatrix4fv(model_loc, 1, gl::FALSE, (rot_x * rot_y * rot_z).as_ptr());
             gl::UniformMatrix4fv(view_loc, 1, gl::FALSE, view.as_ptr());
@@ -266,12 +299,61 @@ fn main() {
 
         for (_, event) in glfw::flush_messages(&events) {
             match event {
+                //Close window
                 glfw::WindowEvent::Key(Key::Escape, _, Action::Press, _) => {
                     window.set_should_close(true)
                 }
 
+                //Resize window
                 glfw::WindowEvent::FramebufferSize(width, height) => unsafe {
                     gl::Viewport(0, 0, width, height);
+                },
+
+                //Mouse
+                glfw::WindowEvent::MouseButton(glfw::MouseButtonLeft, action, _) => {
+                    if action == Action::Press {
+                        looking = true;
+                        window.set_cursor_mode(glfw::CursorMode::Disabled);
+                        first_mouse = true;
+                    } else if action == Action::Release {
+                        looking = false;
+                        window.set_cursor_mode(glfw::CursorMode::Normal);
+                    }
+                },
+
+                glfw::WindowEvent::CursorPos(xpos, ypos) => {
+                    if !looking {continue;}
+
+                    let xpos = xpos as f32;
+                    let ypos = ypos as f32;
+
+                    if first_mouse {
+                        last_x = xpos;
+                        last_y = ypos;
+                        first_mouse = false;
+                        continue;
+                    }
+
+                    let mut xoffset = xpos - last_x;
+                    let mut yoffset = last_y - ypos;
+                    last_x = xpos;
+                    last_y = ypos;
+
+                    let sensitivity = 0.1;
+                    xoffset *= sensitivity;
+                    yoffset *= sensitivity;
+
+                    yaw += xoffset;
+                    pitch += yoffset;
+
+                    pitch = pitch.clamp(-89.0, 89.0);
+
+                    let front = vec3(
+                        yaw.to_radians().cos() * pitch.to_radians().cos(),
+                        pitch.to_radians().sin(),
+                        yaw.to_radians().sin() * pitch.to_radians().cos(),
+                    );
+                    camera_front = front.normalize();
                 },
                 _ => {}
             }
