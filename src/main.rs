@@ -4,7 +4,7 @@
 use glfw::{Action, Context, Key};
 use std::ffi::CString;
 use std::{ptr, mem};
-use cgmath::{Matrix4, Rad, Matrix, vec3};
+use cgmath::{Matrix4, Rad, Matrix, vec3, perspective, Deg};
 
 fn main() {
     // ---------------- GLFW INIT ----------------
@@ -16,10 +16,11 @@ fn main() {
     ));
 
     let (mut window, events) = glfw
-        .create_window(800, 800, "MyOpenGL", glfw::WindowMode::Windowed)
+        .create_window(1000, 1000, "MyOpenGL", glfw::WindowMode::Windowed)
         .expect("Failed to create GLFW window");
 
     window.make_current();
+    window.set_size(1000,1000);  // Since tiling WMs don't give this initially
     window.set_key_polling(true);
     window.set_framebuffer_size_polling(true);
 
@@ -31,25 +32,78 @@ fn main() {
             .unwrap_or(ptr::null())
     });
 
-    // unsafe {
-    //     gl::Viewport(0, 0, 800, 600);
-    // }
+    unsafe {
+        gl::Viewport(0, 0, 1500, 1500);
+        gl::Enable(gl::DEPTH_TEST);
+    }
     glfw.set_swap_interval(glfw::SwapInterval::Sync(1));
 
     // ---------------- VERTEX DATA ----------------
-    let vertices: [f32; 3*6] = [
-    // positions        // colors
+    let vertices: [f32; 36*6] = [
+    // positions          // colors
 
-    // triangle 1
-     1.0,  0.0, 0.0,    1.0, 0.0, 0.0, // top-left
-    -0.5,  0.8660254, 0.0,    0.0, 1.0, 0.0, // top-right
-    -0.5, -0.8660254, 0.0,    0.0, 0.0, 1.0, // bottom-left
+    // FRONT FACE (red)
+    -0.5,-0.5, 0.5,  1.0,0.0,0.0,
+     0.5,-0.5, 0.5,  1.0,0.0,0.0,
+     0.5, 0.5, 0.5,  1.0,0.0,0.0,
+     0.5, 0.5, 0.5,  1.0,0.0,0.0,
+    -0.5, 0.5, 0.5,  1.0,0.0,0.0,
+    -0.5,-0.5, 0.5,  1.0,0.0,0.0,
 
-    // triangle 2
-    // -0.5, -0.5, 0.0,    0.0, 0.0, 1.0, // bottom-left
-    //  0.5,  0.5, 0.0,    0.0, 1.0, 0.0, // top-right
-    //  0.5, -0.5, 0.0,    1.0, 1.0, 0.0, // bottom-right
-     ];
+    // BACK FACE (green)
+    -0.5,-0.5,-0.5,  0.0,1.0,0.0,
+     0.5,-0.5,-0.5,  0.0,1.0,0.0,
+     0.5, 0.5,-0.5,  0.0,1.0,0.0,
+     0.5, 0.5,-0.5,  0.0,1.0,0.0,
+    -0.5, 0.5,-0.5,  0.0,1.0,0.0,
+    -0.5,-0.5,-0.5,  0.0,1.0,0.0,
+
+    // LEFT FACE (blue)
+    -0.5, 0.5, 0.5,  0.0,0.0,1.0,
+    -0.5, 0.5,-0.5,  0.0,0.0,1.0,
+    -0.5,-0.5,-0.5,  0.0,0.0,1.0,
+    -0.5,-0.5,-0.5,  0.0,0.0,1.0,
+    -0.5,-0.5, 0.5,  0.0,0.0,1.0,
+    -0.5, 0.5, 0.5,  0.0,0.0,1.0,
+
+    // RIGHT FACE (yellow)
+     0.5, 0.5, 0.5,  1.0,1.0,0.0,
+     0.5, 0.5,-0.5,  1.0,1.0,0.0,
+     0.5,-0.5,-0.5,  1.0,1.0,0.0,
+     0.5,-0.5,-0.5,  1.0,1.0,0.0,
+     0.5,-0.5, 0.5,  1.0,1.0,0.0,
+     0.5, 0.5, 0.5,  1.0,1.0,0.0,
+
+    // TOP FACE (cyan)
+    -0.5, 0.5,-0.5,  0.0,1.0,1.0,
+     0.5, 0.5,-0.5,  0.0,1.0,1.0,
+     0.5, 0.5, 0.5,  0.0,1.0,1.0,
+     0.5, 0.5, 0.5,  0.0,1.0,1.0,
+    -0.5, 0.5, 0.5,  0.0,1.0,1.0,
+    -0.5, 0.5,-0.5,  0.0,1.0,1.0,
+
+    // BOTTOM FACE (magenta)
+    -0.5,-0.5,-0.5,  1.0,0.0,1.0,
+     0.5,-0.5,-0.5,  1.0,0.0,1.0,
+     0.5,-0.5, 0.5,  1.0,0.0,1.0,
+     0.5,-0.5, 0.5,  1.0,0.0,1.0,
+    -0.5,-0.5, 0.5,  1.0,0.0,1.0,
+    -0.5,-0.5,-0.5,  1.0,0.0,1.0,
+    ];
+
+    // let vertices: [f32; 3*6] = [
+    // // positions             // colors
+
+    // // triangle 1
+    //  1.0,  0.0,       0.0,    1.0, 0.0, 0.0, // top-left
+    // -0.5,  0.8660254, 0.0,    0.0, 1.0, 0.0, // top-right
+    // -0.5, -0.8660254, 0.0,    0.0, 0.0, 1.0, // bottom-left
+
+    // // triangle 2
+    // // -0.5, -0.5, 0.0,    0.0, 0.0, 1.0, // bottom-left
+    // //  0.5,  0.5, 0.0,    0.0, 1.0, 0.0, // top-right
+    // //  0.5, -0.5, 0.0,    1.0, 1.0, 0.0, // bottom-right
+    //  ];
 
 
     let (mut vao, mut vbo) = (0, 0);
@@ -99,10 +153,12 @@ fn main() {
 
         out vec3 ourColor;
 
-        uniform mat4 transform;
+        uniform mat4 model;
+        uniform mat4 view;
+        uniform mat4 projection;
 
         void main() {
-            gl_Position = transform * vec4(aPos, 1.0);
+            gl_Position = projection * view * model * vec4(aPos, 1.0);
             ourColor = aColor;
         }
     ").unwrap();
@@ -137,11 +193,21 @@ fn main() {
         gl::DeleteShader(fragment_shader);
     }
 
-    let transform_loc;
+    let model_loc;
+    let view_loc;
+    let proj_loc;
     unsafe {
-        transform_loc = gl::GetUniformLocation(
+        model_loc = gl::GetUniformLocation(
             shader_program,
-            CString::new("transform").unwrap().as_ptr()
+            CString::new("model").unwrap().as_ptr()
+        );
+        view_loc = gl::GetUniformLocation(
+            shader_program,
+            CString::new("view").unwrap().as_ptr()
+        );
+        proj_loc = gl::GetUniformLocation(
+            shader_program,
+            CString::new("projection").unwrap().as_ptr()
         );
     }
 
@@ -150,18 +216,38 @@ fn main() {
     while !window.should_close() {
         unsafe {
             gl::ClearColor(0.2, 0.3, 0.4, 1.0);
-            gl::Clear(gl::COLOR_BUFFER_BIT);
+            gl::Clear(gl::COLOR_BUFFER_BIT | gl::DEPTH_BUFFER_BIT);
 
             gl::UseProgram(shader_program);
             gl::BindVertexArray(vao);
             let time = glfw.get_time() as f32;
-            let rotation = Matrix4::from_angle_z(Rad(time));
-            let translate = Matrix4::from_translation(vec3(0.0, 0.0, 0.0));
+            let rot_x = Matrix4::from_angle_x(Rad(1.5*time));
+            let rot_y = Matrix4::from_angle_y(Rad(0.4*time));
+            let rot_z = Matrix4::from_angle_z(Rad(2.0*time));
+            let view = Matrix4::from_translation(vec3(0.0, 0.0, -5.0));
+
+            let (width, height) = window.get_framebuffer_size();
+            let aspect = width as f32 / height as f32;
+
+            let projection = perspective(Deg(45.0), aspect, 0.1, 100.0);
+
             gl::UniformMatrix4fv(
-                transform_loc,
+                model_loc,
                 1,
                 gl::FALSE,
-                (rotation*translate).as_ptr(),
+                (rot_x*rot_y*rot_z).as_ptr(),
+            );
+            gl::UniformMatrix4fv(
+                view_loc,
+                1,
+                gl::FALSE,
+                view.as_ptr(),
+            );
+            gl::UniformMatrix4fv(
+                proj_loc,
+                1,
+                gl::FALSE,
+                projection.as_ptr(),
             );
             gl::DrawArrays(gl::TRIANGLES, 0, (vertices.len()/6) as i32);
         }
