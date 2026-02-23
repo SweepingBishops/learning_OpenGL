@@ -1,5 +1,6 @@
-// extern crate glfw;
-// extern crate gl;
+mod window_init;
+mod objects;
+mod shaders;
 
 use cgmath::{Deg, Matrix, Matrix4, Rad, perspective, vec3, InnerSpace, Point3, EuclideanSpace};
 use glfw::{Action, Context, Key};
@@ -8,66 +9,12 @@ use std::{mem, ptr};
 
 fn main() {
     // ---------------- GLFW INIT ----------------
-    let mut glfw = glfw::init(glfw::fail_on_errors).unwrap();
-
-    glfw.window_hint(glfw::WindowHint::ContextVersion(3, 3));
-    glfw.window_hint(glfw::WindowHint::OpenGlProfile(
-        glfw::OpenGlProfileHint::Core,
-    ));
-
-    let (mut window, events) = glfw
-        .create_window(1000, 1000, "MyOpenGL", glfw::WindowMode::Windowed)
-        .expect("Failed to create GLFW window");
-
-    window.make_current();
-    window.set_size(1000, 1000); // Since tiling WMs don't give this initially
-    window.set_key_polling(true);
-    window.set_cursor_pos_polling(true);
-    window.set_mouse_button_polling(true);
-    window.set_framebuffer_size_polling(true);
-
-    // ---------------- LOAD OPENGL ----------------
-    gl::load_with(|symbol| {
-        window
-            .get_proc_address(symbol)
-            .map(|f| f as *const _)
-            .unwrap_or(ptr::null())
-    });
-
-    unsafe {
-        gl::Viewport(0, 0, 1500, 1500);
-        gl::Enable(gl::DEPTH_TEST);
-        gl::Enable(gl::POLYGON_OFFSET_LINE);
-    }
-    glfw.set_swap_interval(glfw::SwapInterval::Sync(1));
+    let (mut glfw, mut window, events) = window_init::window_init();
 
     // ---------------- VERTEX DATA ----------------
-    let vertices: [f32; 8 * 3] = [
-        -0.5, -0.5, -0.5,   // 0
-        0.5, -0.5, -0.5,    //1
-        0.5, 0.5, -0.5,     //2
-        -0.5, 0.5, -0.5,    //3
-        -0.5, -0.5, 0.5,    //4
-        0.5, -0.5, 0.5,     //5
-        0.5, 0.5, 0.5,      //6
-        -0.5, 0.5, 0.5,     //7
-    ];
-
-    let indices: [u32; 36] = [
-        0, 1, 2,  2, 3, 0, // back
-        4, 5, 6,  6, 7, 4, // front
-        4, 0, 3,  3, 7, 4, // left
-        1, 5, 6,  6, 2, 1, // right
-        4, 5, 1,  1, 0, 4, // bottom
-        3, 2, 6,  6, 7, 3, // top
-    ];
-
-    let edge_indices: [u32; 2 * 12] = [
-        // 2 vertices for 12 edges
-        0, 1,  1, 2,  2, 3,  3, 0, // bottom square
-        4, 5,  5, 6,  6, 7,  7, 4, // top square
-        0, 4,  1, 5,  2, 6,  3, 7, // vertical edges
-    ];
+    let vertices = objects::VERTICES;
+    let indices = objects::INDICES;
+    let edge_indices = objects::EDGE_INDICES;
 
     let (mut vao, mut vbo, mut ebo) = (0, 0, 0);
     let mut ebo_edges = 0;
@@ -130,84 +77,24 @@ fn main() {
     }
 
     // ---------------- SHADERS ----------------
-    let vertex_shader_source = CString::new(
-        "
-        #version 330 core
-        layout (location = 0) in vec3 aPos;
-        // layout (location = 1) in vec3 aColor;
-
-        out vec3 ourColor;
-
-        uniform mat4 model;
-        uniform mat4 view;
-        uniform mat4 projection;
-
-        void main() {
-            gl_Position = projection * view * model * vec4(aPos, 1.0);
-            ourColor = aPos + 0.5;
-        }
-    "
-    )
-    .unwrap();
-
-    let fragment_shader_source = CString::new(
-        "
-        #version 330 core
-        in vec3 ourColor;
-        out vec4 FragColor;
-
-        uniform bool wireframe;
-
-        void main() {
-            if (wireframe)
-                FragColor = vec4(0,0,0,1);
-            else
-                FragColor = vec4(ourColor, 1.0);
-        }
-    "
-    )
-    .unwrap();
+    let vertex_shader_source = CString::new(shaders::VERTEX_SHADER_SOURCE).unwrap();
+    let fragment_shader_source = CString::new(shaders::FRAGMENT_SHADER_SOURCE).unwrap();
 
     let shader_program;
     unsafe {
-        let vertex_shader = gl::CreateShader(gl::VERTEX_SHADER);
-        gl::ShaderSource(
-            vertex_shader,
-            1,
-            &vertex_shader_source.as_ptr(),
-            ptr::null(),
-        );
-        gl::CompileShader(vertex_shader);
-
-        let fragment_shader = gl::CreateShader(gl::FRAGMENT_SHADER);
-        gl::ShaderSource(
-            fragment_shader,
-            1,
-            &fragment_shader_source.as_ptr(),
-            ptr::null(),
-        );
-        gl::CompileShader(fragment_shader);
-
-        shader_program = gl::CreateProgram();
-        gl::AttachShader(shader_program, vertex_shader);
-        gl::AttachShader(shader_program, fragment_shader);
-        gl::LinkProgram(shader_program);
-
-        gl::DeleteShader(vertex_shader);
-        gl::DeleteShader(fragment_shader);
+        shader_program = shaders::create_shader_program(vertex_shader_source, fragment_shader_source);
     }
+
 
     let model_loc;
     let view_loc;
     let proj_loc;
     let wireframe_loc;
     unsafe {
-        model_loc = gl::GetUniformLocation(shader_program, CString::new("model").unwrap().as_ptr());
-        view_loc = gl::GetUniformLocation(shader_program, CString::new("view").unwrap().as_ptr());
-        proj_loc =
-            gl::GetUniformLocation(shader_program, CString::new("projection").unwrap().as_ptr());
-        wireframe_loc =
-            gl::GetUniformLocation(shader_program, CString::new("wireframe").unwrap().as_ptr());
+        model_loc = shaders::get_uniform_location(shader_program, "model");
+        view_loc = shaders::get_uniform_location(shader_program, "view");
+        proj_loc = shaders::get_uniform_location(shader_program, "projection");
+        wireframe_loc = shaders::get_uniform_location(shader_program, "wireframe");
     }
     
     let mut camera_pos = vec3(0.0, 0.0, 3.0);
@@ -220,6 +107,9 @@ fn main() {
     let camera_speed = 0.1 as f32;
     let mut first_mouse = true;
     let mut looking = false;
+    const OMEGA_X: f32 = 1.5;
+    const OMEGA_Y: f32 = 0.4;
+    const OMEGA_Z: f32 = 2.0;
 
     // ---------------- RENDER LOOP ----------------
     while !window.should_close() {
@@ -229,10 +119,11 @@ fn main() {
 
             gl::UseProgram(shader_program);
             gl::BindVertexArray(vao);
+
             let time = glfw.get_time() as f32;
-            let rot_x = Matrix4::from_angle_x(Rad(1.5 * time));
-            let rot_y = Matrix4::from_angle_y(Rad(0.4 * time));
-            let rot_z = Matrix4::from_angle_z(Rad(2.0 * time));
+            let rot_x = Matrix4::from_angle_x(Rad(OMEGA_X * time));
+            let rot_y = Matrix4::from_angle_y(Rad(OMEGA_Y * time));
+            let rot_z = Matrix4::from_angle_z(Rad(OMEGA_Z * time));
 
             let (width, height) = window.get_framebuffer_size();
             let aspect = width as f32 / height as f32;
@@ -269,8 +160,8 @@ fn main() {
             gl::PolygonMode(gl::FRONT_AND_BACK, gl::FILL);
             gl::Uniform1i(wireframe_loc, 0); // false
             gl::BindBuffer(gl::ELEMENT_ARRAY_BUFFER, ebo); // contains vertices grouped into
+                                                           
             // triangles
-
             gl::DrawElements(
                 gl::TRIANGLES,
                 indices.len() as i32,
