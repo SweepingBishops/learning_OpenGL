@@ -2,7 +2,7 @@ mod window_init;
 mod objects;
 mod shaders;
 
-use cgmath::{Deg, Matrix, Matrix4, Rad, perspective, vec3, InnerSpace, Point3, EuclideanSpace};
+use cgmath::{Deg, Matrix, Matrix4, Rad, perspective, vec3, vec4, InnerSpace, Point3, EuclideanSpace, One};
 use glfw::{Action, Context, Key};
 use std::ffi::CString;
 use std::{mem, ptr};
@@ -68,7 +68,8 @@ fn main() {
     let proj_loc;
     let light_loc;
     let camera_loc;
-    let light_pos = vec3(2.0,2.0,2.0);
+    let light_color_loc;
+    let object_color_loc;
 
     unsafe {
         model_loc = shaders::get_uniform_location(shader_program, "model");
@@ -76,6 +77,8 @@ fn main() {
         proj_loc = shaders::get_uniform_location(shader_program, "projection");
         light_loc = shaders::get_uniform_location(shader_program, "lightPos");
         camera_loc = shaders::get_uniform_location(shader_program, "viewPos");
+        light_color_loc = shaders::get_uniform_location(shader_program, "lightColor");
+        object_color_loc = shaders::get_uniform_location(shader_program, "objectColor");
     }
     
     let mut camera_pos = vec3(0.0, 0.0, 3.0);
@@ -88,6 +91,10 @@ fn main() {
     let camera_speed = 0.1 as f32;
     let mut first_mouse = true;
     let mut looking = false;
+    let mut move_forward = false;
+    let mut move_backward = false;
+    let mut move_right = false;
+    let mut move_left = false;
     const OMEGA_X: f32 = 1.5;
     const OMEGA_Y: f32 = 0.4;
     const OMEGA_Z: f32 = 2.0;
@@ -102,43 +109,48 @@ fn main() {
             gl::BindVertexArray(vao);
         }
 
-            let time = glfw.get_time() as f32;
-            let rot_x = Matrix4::from_angle_x(Rad(OMEGA_X * time));
-            let rot_y = Matrix4::from_angle_y(Rad(OMEGA_Y * time));
-            let rot_z = Matrix4::from_angle_z(Rad(OMEGA_Z * time));
+        let time = glfw.get_time() as f32;
+        let rot_x = Matrix4::from_angle_x(Rad(OMEGA_X * time));
+        let rot_y = Matrix4::from_angle_y(Rad(OMEGA_Y * time));
+        let rot_z = Matrix4::from_angle_z(Rad(OMEGA_Z * time));
 
-            let (width, height) = window.get_framebuffer_size();
-            let aspect = width as f32 / height as f32;
+        let (width, height) = window.get_framebuffer_size();
+        let aspect = width as f32 / height as f32;
 
-            let projection = perspective(Deg(45.0), aspect, 0.1, 100.0);
+        let model = rot_x * rot_y * rot_z;
+        //let model = Matrix4::one();
 
+        let projection = perspective(Deg(45.0), aspect, 0.1, 100.0);
 
-            // Camera movement
-            if window.get_key(Key::W) == Action::Press {
-                camera_pos += camera_speed*camera_front;
-            }
-            if window.get_key(Key::S) == Action::Press {
-                camera_pos -= camera_speed*camera_front;
-            }
-            if window.get_key(Key::D) == Action::Press {
-                camera_pos += camera_speed* camera_front.cross(camera_up).normalize();
-            }
-            if window.get_key(Key::A) == Action::Press {
-                camera_pos -= camera_speed* camera_front.cross(camera_up).normalize();
-            }
+        let mut light_pos = vec4(2.0,2.0,2.0, 1.0);
+        let light_color = vec4(1.0,0.0,0.0,1.0);
+        let object_color = vec4(1.0,1.0,1.0,1.0);
 
-            let view = Matrix4::look_at_rh(
-                Point3::from_vec(camera_pos),
-                Point3::from_vec(camera_pos + camera_front),
-                camera_up,
-            );
+        light_pos = rot_z * light_pos;
+
+        // Camera movement
+        let right = camera_front.cross(camera_up).normalize();
+
+        if move_forward { camera_pos += camera_speed * camera_front;}
+        if move_backward { camera_pos -= camera_speed * camera_front;}
+        if move_right { camera_pos += camera_speed * right;}
+        if move_left { camera_pos -= camera_speed * right;}
+
+        let view = Matrix4::look_at_rh(
+            Point3::from_vec(camera_pos),
+            Point3::from_vec(camera_pos + camera_front),
+            camera_up,
+        );
+
 
         unsafe {
-            gl::UniformMatrix4fv(model_loc, 1, gl::FALSE, (rot_x * rot_y * rot_z).as_ptr());
+            gl::UniformMatrix4fv(model_loc, 1, gl::FALSE, model.as_ptr());
             gl::UniformMatrix4fv(view_loc, 1, gl::FALSE, view.as_ptr());
             gl::UniformMatrix4fv(proj_loc, 1, gl::FALSE, projection.as_ptr());
             gl::Uniform3f(light_loc, light_pos.x, light_pos.y, light_pos.z);
             gl::Uniform3f(camera_loc, camera_pos.x, camera_pos.y, camera_pos.z);
+            gl::Uniform3f(light_color_loc, light_color.x, light_color.y, light_color.z);
+            gl::Uniform3f(object_color_loc, object_color.x, object_color.y, object_color.z);
 
             // triangles
             gl::DrawArrays(gl::TRIANGLES, 0, (vertices.len()/6) as i32);
@@ -158,6 +170,12 @@ fn main() {
                 glfw::WindowEvent::FramebufferSize(width, height) => unsafe {
                     gl::Viewport(0, 0, width, height);
                 },
+
+                // Camera movement
+                glfw::WindowEvent::Key(Key::W, _, action, _) => move_forward = action != Action::Release,
+                glfw::WindowEvent::Key(Key::S, _, action, _) => move_backward = action != Action::Release,
+                glfw::WindowEvent::Key(Key::D, _, action, _) => move_right = action != Action::Release,
+                glfw::WindowEvent::Key(Key::A, _, action, _) => move_left = action != Action::Release,
 
                 //Mouse
                 glfw::WindowEvent::MouseButton(glfw::MouseButtonLeft, action, _) => {
@@ -181,6 +199,7 @@ fn main() {
                         last_x = xpos;
                         last_y = ypos;
                         first_mouse = false;
+                        println!("{}, {}", xpos, ypos);
                         continue;
                     }
 
@@ -203,6 +222,7 @@ fn main() {
                         pitch.to_radians().sin(),
                         yaw.to_radians().sin() * pitch.to_radians().cos(),
                     );
+
                     camera_front = front.normalize();
                 },
                 _ => {}
