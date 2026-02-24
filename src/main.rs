@@ -73,9 +73,11 @@ fn main() {
 
     let shader_program;
     let texture;
+    let specular_map;
     unsafe {
         shader_program = shaders::create_shader_program(vertex_shader_source, fragment_shader_source);
-        texture = textures::load_texture("assets/wood1.jpg");
+        texture = textures::load_texture("assets/wood1/texture.jpg");
+        specular_map = textures::load_texture("assets/wood1/specular.jpg")
     }
 
 
@@ -86,7 +88,7 @@ fn main() {
     let camera_loc;
     let light_color_loc;
     let texture_loc;
-    //let object_color_loc;
+    let specular_loc;
 
     unsafe {
         model_loc = shaders::get_uniform_location(shader_program, "model");
@@ -97,6 +99,7 @@ fn main() {
         light_color_loc = shaders::get_uniform_location(shader_program, "lightColor");
         //object_color_loc = shaders::get_uniform_location(shader_program, "objectColor");
         texture_loc = shaders::get_uniform_location(shader_program, "texture1");
+        specular_loc = shaders::get_uniform_location(shader_program, "specularMap");
     }
     
     let mut camera_pos = vec3(0.0, 0.0, 3.0);
@@ -113,6 +116,8 @@ fn main() {
     let mut move_backward = false;
     let mut move_right = false;
     let mut move_left = false;
+    let mut move_up = false;
+    let mut move_down = false;
     const OMEGA_X: f32 = 1.5;
     const OMEGA_Y: f32 = 0.4;
     const OMEGA_Z: f32 = 2.0;
@@ -153,6 +158,8 @@ fn main() {
         if move_backward { camera_pos -= camera_speed * camera_front;}
         if move_right { camera_pos += camera_speed * right;}
         if move_left { camera_pos -= camera_speed * right;}
+        if move_up { camera_pos += camera_speed * camera_up;}
+        if move_down { camera_pos -= camera_speed * camera_up;}
 
         let view = Matrix4::look_at_rh(
             Point3::from_vec(camera_pos),
@@ -169,9 +176,14 @@ fn main() {
             gl::Uniform3f(camera_loc, camera_pos.x, camera_pos.y, camera_pos.z);
             gl::Uniform3f(light_color_loc, light_color.x, light_color.y, light_color.z);
             //gl::Uniform3f(object_color_loc, object_color.x, object_color.y, object_color.z);
+            //
             gl::ActiveTexture(gl::TEXTURE0);
             gl::BindTexture(gl::TEXTURE_2D, texture);
             gl::Uniform1i(texture_loc, 0);
+
+            gl::ActiveTexture(gl::TEXTURE1);
+            gl::BindTexture(gl::TEXTURE_2D, specular_map);
+            gl::Uniform1i(specular_loc, 1);
 
             // triangles
             gl::DrawArrays(gl::TRIANGLES, 0, 36 as i32);
@@ -197,6 +209,8 @@ fn main() {
                 glfw::WindowEvent::Key(Key::S, _, action, _) => move_backward = action != Action::Release,
                 glfw::WindowEvent::Key(Key::D, _, action, _) => move_right = action != Action::Release,
                 glfw::WindowEvent::Key(Key::A, _, action, _) => move_left = action != Action::Release,
+                glfw::WindowEvent::Key(Key::R, _, action, _) => move_up = action != Action::Release,
+                glfw::WindowEvent::Key(Key::F, _, action, _) => move_down = action != Action::Release,
 
                 //Mouse
                 glfw::WindowEvent::MouseButton(glfw::MouseButtonLeft, action, _) => {

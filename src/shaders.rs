@@ -34,9 +34,9 @@ pub const FRAGMENT_SHADER_SOURCE: &str =
 
     uniform vec3 lightPos;
     uniform vec3 lightColor;
-    // uniform vec3 objectColor;
     uniform vec3 viewPos;
     uniform sampler2D texture1;
+    uniform sampler2D specularMap;
 
     void main() {
         // ambient
@@ -50,18 +50,17 @@ pub const FRAGMENT_SHADER_SOURCE: &str =
         vec3 diffuse = diff * lightColor;
 
         // specular (Blinn)
-        float specularStrength = 0.5;
         vec3 viewDir = normalize(viewPos - FragPos);
         vec3 halfwayDir = normalize(lightDir + viewDir);
         float spec = pow(max( dot(norm, halfwayDir), 0.0), 2.0);
-        vec3 specular = specularStrength * spec * lightColor;
+        vec3 spec_val = texture(specularMap, TexCoord).rgb;
+        vec3 specular =  spec * spec_val * lightColor;
 
         vec3 lighting = ambient + diffuse + specular;
         vec3 texColor = texture(texture1, TexCoord).rgb;
 
         vec3 result = lighting*texColor;
         FragColor = vec4(result, 1.0);
-        //FragColor = vec4(TexCoord, 0.0, 1.0) + 0.1*vec4(result, 0.0);
     }";
 
 unsafe fn check_shader_compile(shader: GLuint, name: &str) {
