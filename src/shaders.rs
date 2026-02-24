@@ -5,31 +5,52 @@ use gl::types::{GLuint, GLint, GLchar};
 pub const VERTEX_SHADER_SOURCE: &str = 
     "#version 330 core
     layout (location = 0) in vec3 aPos;
-    // layout (location = 1) in vec3 aColor;
+    layout (location = 1) in vec3 aNormal;
 
-    out vec3 ourColor;
+    out vec3 FragPos;
+    out vec3 Normal;
 
     uniform mat4 model;
     uniform mat4 view;
     uniform mat4 projection;
 
     void main() {
-        gl_Position = projection * view * model * vec4(aPos, 1.0);
-        ourColor = aPos + 0.5;
+        vec4 newPos = model * vec4(aPos, 1.0);
+        gl_Position = projection * view * newPos;
+
+        Normal = mat3(transpose(inverse(model))) * aNormal;
+        FragPos = newPos.xyz;
     }";
 
 pub const FRAGMENT_SHADER_SOURCE: &str = 
     "#version 330 core
-    in vec3 ourColor;
+    in vec3 Normal;
+    in vec3 FragPos;
     out vec4 FragColor;
 
-    uniform bool wireframe;
+    uniform vec3 lightPos;
+    uniform vec3 viewPos;
 
     void main() {
-        if (wireframe)
-            FragColor = vec4(0,0,0,1);
-        else
-            FragColor = vec4(ourColor, 1.0);
+        // ambient
+        float ambientStrength = 0.2;
+        vec3 ambient = ambientStrength * vec3(1.0);
+
+        // diffuse
+        vec3 norm = normalize(Normal);
+        vec3 lightDir = normalize(lightPos - FragPos);
+        float diff = max( dot(norm, lightDir), 0.0);
+        vec3 diffuse = diff * vec3(1.0);
+
+        // specular (Blinn)
+        float specularStrength = 0.5;
+        vec3 viewDir = normalize(viewPos - FragPos);
+        vec3 halfwayDir = normalize(lightDir + viewDir);
+        float spec = pow(max( dot(norm, halfwayDir), 0.0), 128.0);
+        vec3 specular = specularStrength * spec * vec3(1.0);
+
+        vec3 result = ambient + diffuse + specular;
+        FragColor = vec4(result, 1.0);
     }";
 
 unsafe fn check_shader_compile(shader: GLuint, name: &str) {
