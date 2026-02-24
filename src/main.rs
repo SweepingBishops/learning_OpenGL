@@ -1,6 +1,7 @@
 mod window_init;
 mod objects;
 mod shaders;
+mod textures;
 
 use cgmath::{Deg, Matrix, Matrix4, Rad, perspective, vec3, vec4, InnerSpace, Point3, EuclideanSpace, One};
 use glfw::{Action, Context, Key};
@@ -22,6 +23,7 @@ fn main() {
 
         gl::BindVertexArray(vao);
 
+
         gl::BindBuffer(gl::ARRAY_BUFFER, vbo);
         gl::BufferData(
             gl::ARRAY_BUFFER,
@@ -30,13 +32,14 @@ fn main() {
             gl::STATIC_DRAW,
         );
 
+
         // position attribute
         gl::VertexAttribPointer(
             0,
             3,
             gl::FLOAT,
             gl::FALSE,
-            (6 * mem::size_of::<f32>()) as i32,
+            (8 * mem::size_of::<f32>()) as i32,
             ptr::null(),
         );
         gl::EnableVertexAttribArray(0);
@@ -47,10 +50,21 @@ fn main() {
             3,
             gl::FLOAT,
             gl::FALSE,
-            (6 * mem::size_of::<f32>()) as i32,
+            (8 * mem::size_of::<f32>()) as i32,
             (3 * mem::size_of::<f32>()) as *const std::ffi::c_void,
         );
         gl::EnableVertexAttribArray(1);
+
+        // UV attribute (textures)
+        gl::VertexAttribPointer(
+            2,
+            2,
+            gl::FLOAT,
+            gl::FALSE,
+            (8 * mem::size_of::<f32>()) as i32,
+            (6 * mem::size_of::<f32>()) as *const std::ffi::c_void,
+        );
+        gl::EnableVertexAttribArray(2);
     }
 
     // ---------------- SHADERS ----------------
@@ -58,8 +72,10 @@ fn main() {
     let fragment_shader_source = CString::new(shaders::FRAGMENT_SHADER_SOURCE).unwrap();
 
     let shader_program;
+    let texture;
     unsafe {
         shader_program = shaders::create_shader_program(vertex_shader_source, fragment_shader_source);
+        texture = textures::load_texture("assets/wood1.jpg");
     }
 
 
@@ -69,7 +85,8 @@ fn main() {
     let light_loc;
     let camera_loc;
     let light_color_loc;
-    let object_color_loc;
+    let texture_loc;
+    //let object_color_loc;
 
     unsafe {
         model_loc = shaders::get_uniform_location(shader_program, "model");
@@ -78,7 +95,8 @@ fn main() {
         light_loc = shaders::get_uniform_location(shader_program, "lightPos");
         camera_loc = shaders::get_uniform_location(shader_program, "viewPos");
         light_color_loc = shaders::get_uniform_location(shader_program, "lightColor");
-        object_color_loc = shaders::get_uniform_location(shader_program, "objectColor");
+        //object_color_loc = shaders::get_uniform_location(shader_program, "objectColor");
+        texture_loc = shaders::get_uniform_location(shader_program, "texture1");
     }
     
     let mut camera_pos = vec3(0.0, 0.0, 3.0);
@@ -102,7 +120,7 @@ fn main() {
     // ---------------- RENDER LOOP ----------------
     while !window.should_close() {
         unsafe {
-            //gl::ClearColor(0.2, 0.3, 0.4, 1.0);
+            gl::ClearColor(0.2, 0.3, 0.4, 1.0);
             gl::Clear(gl::COLOR_BUFFER_BIT | gl::DEPTH_BUFFER_BIT);
 
             gl::UseProgram(shader_program);
@@ -122,11 +140,11 @@ fn main() {
 
         let projection = perspective(Deg(45.0), aspect, 0.1, 100.0);
 
-        let mut light_pos = vec4(2.0,2.0,2.0, 1.0);
-        let light_color = vec4(1.0,0.0,0.0,1.0);
-        let object_color = vec4(1.0,1.0,1.0,1.0);
+        let light_pos = vec4(2.0,2.0,2.0, 1.0);
+        let light_color = vec4(1.0,1.0,1.0,1.0);
+        //let object_color = vec4(1.0,1.0,1.0,1.0);
 
-        light_pos = rot_z * light_pos;
+        // light_pos = rot_z * light_pos;
 
         // Camera movement
         let right = camera_front.cross(camera_up).normalize();
@@ -150,10 +168,13 @@ fn main() {
             gl::Uniform3f(light_loc, light_pos.x, light_pos.y, light_pos.z);
             gl::Uniform3f(camera_loc, camera_pos.x, camera_pos.y, camera_pos.z);
             gl::Uniform3f(light_color_loc, light_color.x, light_color.y, light_color.z);
-            gl::Uniform3f(object_color_loc, object_color.x, object_color.y, object_color.z);
+            //gl::Uniform3f(object_color_loc, object_color.x, object_color.y, object_color.z);
+            gl::ActiveTexture(gl::TEXTURE0);
+            gl::BindTexture(gl::TEXTURE_2D, texture);
+            gl::Uniform1i(texture_loc, 0);
 
             // triangles
-            gl::DrawArrays(gl::TRIANGLES, 0, (vertices.len()/6) as i32);
+            gl::DrawArrays(gl::TRIANGLES, 0, 36 as i32);
         }
 
         window.swap_buffers();
@@ -199,7 +220,6 @@ fn main() {
                         last_x = xpos;
                         last_y = ypos;
                         first_mouse = false;
-                        println!("{}, {}", xpos, ypos);
                         continue;
                     }
 

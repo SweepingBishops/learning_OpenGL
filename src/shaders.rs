@@ -6,9 +6,11 @@ pub const VERTEX_SHADER_SOURCE: &str =
     "#version 330 core
     layout (location = 0) in vec3 aPos;
     layout (location = 1) in vec3 aNormal;
+    layout (location = 2) in vec2 aTexCoord;
 
     out vec3 FragPos;
     out vec3 Normal;
+    out vec2 TexCoord;
 
     uniform mat4 model;
     uniform mat4 view;
@@ -20,18 +22,21 @@ pub const VERTEX_SHADER_SOURCE: &str =
 
         Normal = mat3(transpose(inverse(model))) * aNormal;
         FragPos = newPos.xyz;
+        TexCoord = aTexCoord;
     }";
 
 pub const FRAGMENT_SHADER_SOURCE: &str = 
     "#version 330 core
     in vec3 Normal;
     in vec3 FragPos;
+    in vec2 TexCoord;
     out vec4 FragColor;
 
     uniform vec3 lightPos;
     uniform vec3 lightColor;
-    uniform vec3 objectColor;
+    // uniform vec3 objectColor;
     uniform vec3 viewPos;
+    uniform sampler2D texture1;
 
     void main() {
         // ambient
@@ -48,12 +53,15 @@ pub const FRAGMENT_SHADER_SOURCE: &str =
         float specularStrength = 0.5;
         vec3 viewDir = normalize(viewPos - FragPos);
         vec3 halfwayDir = normalize(lightDir + viewDir);
-        float spec = pow(max( dot(norm, halfwayDir), 0.0), 128.0);
+        float spec = pow(max( dot(norm, halfwayDir), 0.0), 2.0);
         vec3 specular = specularStrength * spec * lightColor;
 
         vec3 lighting = ambient + diffuse + specular;
-        vec3 result = lighting*objectColor;
+        vec3 texColor = texture(texture1, TexCoord).rgb;
+
+        vec3 result = lighting*texColor;
         FragColor = vec4(result, 1.0);
+        //FragColor = vec4(TexCoord, 0.0, 1.0) + 0.1*vec4(result, 0.0);
     }";
 
 unsafe fn check_shader_compile(shader: GLuint, name: &str) {
@@ -100,7 +108,7 @@ pub unsafe fn create_shader_program(
                 ptr::null(),
             );
             gl::CompileShader(vertex_shader);
-            check_shader_compile(vertex_shader, "vertex_shader");
+            check_shader_compile(vertex_shader, "Vertex_shader");
 
             let fragment_shader = gl::CreateShader(gl::FRAGMENT_SHADER);
             gl::ShaderSource(
@@ -110,7 +118,7 @@ pub unsafe fn create_shader_program(
                 ptr::null(),
             );
             gl::CompileShader(fragment_shader);
-            check_shader_compile(fragment_shader, "fragment_shader");
+            check_shader_compile(fragment_shader, "Fragment_shader");
 
             shader_program = gl::CreateProgram();
             gl::AttachShader(shader_program, vertex_shader);
@@ -121,7 +129,7 @@ pub unsafe fn create_shader_program(
             gl::DeleteShader(fragment_shader);
         }
 
-        println!("shader program stored at: {}", shader_program);
+        println!("Shader program stored at: {}\n", shader_program);
         shader_program
 }
 
